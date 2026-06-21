@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Alarm</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #0f0f0f;
+      color: #f0f0f0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 48px;
+    }
+
+    #clock {
+      font-size: clamp(64px, 12vw, 120px);
+      font-weight: 200;
+      letter-spacing: 0.05em;
+      font-variant-numeric: tabular-nums;
+      color: #fff;
+    }
+
+    .panel {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+    }
+
+    label {
+      font-size: 12px;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: #666;
+    }
+
+    input[type="time"] {
+      background: none;
+      border: none;
+      border-bottom: 1px solid #333;
+      color: #f0f0f0;
+      font-size: 36px;
+      font-weight: 200;
+      font-family: inherit;
+      text-align: center;
+      padding: 8px 0;
+      outline: none;
+      cursor: pointer;
+      width: 200px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="time"]::-webkit-calendar-picker-indicator {
+      display: none;
+    }
+
+    input[type="time"]:focus {
+      border-bottom-color: #fff;
+    }
+
+    button {
+      background: #fff;
+      color: #0f0f0f;
+      border: none;
+      padding: 12px 40px;
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      cursor: pointer;
+      border-radius: 2px;
+      transition: opacity 0.15s;
+    }
+
+    button:hover { opacity: 0.85; }
+
+    button.active {
+      background: #0f0f0f;
+      color: #fff;
+      border: 1px solid #333;
+    }
+
+    #status {
+      font-size: 13px;
+      color: #555;
+      letter-spacing: 0.05em;
+      min-height: 20px;
+      transition: color 0.3s;
+    }
+
+    #status.on { color: #4caf50; }
+    #status.ringing { color: #ff5252; }
+
+    .overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(255, 82, 82, 0.15);
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .overlay.show { display: flex; }
+
+    .overlay h2 {
+      font-size: 48px;
+      font-weight: 200;
+      animation: pulse 0.8s ease-in-out infinite alternate;
+    }
+
+    .overlay button {
+      background: #ff5252;
+      color: #fff;
+    }
+
+    @keyframes pulse {
+      from { opacity: 1; }
+      to   { opacity: 0.4; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="clock">00:00:00</div>
+
+<div class="panel">
+  <label for="alarmTime">Alarm</label>
+  <input type="time" id="alarmTime" value="07:00">
+  <button id="toggleBtn" onclick="toggleAlarm()">Set</button>
+  <span id="status">—</span>
+</div>
+
+<div class="overlay" id="overlay">
+  <h2>Wake up!</h2>
+  <button onclick="dismiss()">Dismiss</button>
+</div>
+
+<script>
+  let alarmOn = false;
+  let alarmTime = '';
+  let audioCtx = null;
+  let beepInterval = null;
+
+  function tick() {
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    const ss = String(now.getSeconds()).padStart(2, '0');
+    document.getElementById('clock').textContent = `${hh}:${mm}:${ss}`;
+
+    if (alarmOn && `${hh}:${mm}` === alarmTime && ss === '00') {
+      ring();
+    }
+  }
+
+  function toggleAlarm() {
+    const btn = document.getElementById('toggleBtn');
+    const status = document.getElementById('status');
+    const input = document.getElementById('alarmTime');
+
+    if (alarmOn) {
+      alarmOn = false;
+      btn.textContent = 'Set';
+      btn.classList.remove('active');
+      status.textContent = '—';
+      status.className = '';
+    } else {
+      alarmTime = input.value;
+      if (!alarmTime) return;
+      alarmOn = true;
+      btn.textContent = 'Cancel';
+      btn.classList.add('active');
+      status.textContent = `Set for ${alarmTime}`;
+      status.className = 'on';
+    }
+  }
+
+  function ring() {
+    document.getElementById('overlay').classList.add('show');
+    document.getElementById('status').textContent = 'Ringing!';
+    document.getElementById('status').className = 'ringing';
+    startBeep();
+  }
+
+  function dismiss() {
+    document.getElementById('overlay').classList.remove('show');
+    alarmOn = false;
+    document.getElementById('toggleBtn').textContent = 'Set';
+    document.getElementById('toggleBtn').classList.remove('active');
+    document.getElementById('status').textContent = '—';
+    document.getElementById('status').className = '';
+    stopBeep();
+  }
+
+  function startBeep() {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    beepInterval = setInterval(() => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.frequency.value = 880;
+      osc.type = 'sine';
+      gain.gain.setValueAtTime(0.4, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.4);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.4);
+    }, 600);
+  }
+
+  function stopBeep() {
+    clearInterval(beepInterval);
+    if (audioCtx) { audioCtx.close(); audioCtx = null; }
+  }
+
+  setInterval(tick, 1000);
+  tick();
+</script>
+</body>
+</html>
